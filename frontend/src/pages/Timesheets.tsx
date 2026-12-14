@@ -3,6 +3,9 @@ import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { formatDate } from '../utils/helpers';
+import Pagination from '../components/Pagination';
+
+const PAGE_SIZE = 10;
 
 interface Employee {
   id: number;
@@ -69,6 +72,7 @@ export default function Timesheets() {
     clockOut: string;
   } | null>(null);
   const [savingLog, setSavingLog] = useState(false);
+  const [page, setPage] = useState(1);
 
   const isEmployee = user?.role === 'EMPLOYEE';
   const isAdmin = user?.role === 'ADMIN';
@@ -182,6 +186,16 @@ export default function Timesheets() {
   useEffect(() => {
     fetchPreview();
   }, [fetchPreview]);
+
+  // Back to the first page whenever the filters change.
+  useEffect(() => {
+    setPage(1);
+  }, [selectedEmployeeId, teamFilter, startDate, endDate]);
+
+  const pagedLogs = useMemo(() => {
+    if (!preview) return [];
+    return preview.logs.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  }, [preview, page]);
 
   const handleExportCsv = () => {
     if (!preview) return;
@@ -404,7 +418,7 @@ export default function Timesheets() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {preview.logs.map((log) => (
+                  {pagedLogs.map((log) => (
                     <tr key={`${log.employeeName ?? ''}-${log.date}`} className="hover:bg-zinc-50/50 transition-colors duration-200">
                       <td className="px-4 py-2">
                         <span className="text-xs font-medium text-zinc-600 whitespace-nowrap">{formatDate(log.date)}</span>
@@ -453,6 +467,7 @@ export default function Timesheets() {
                 </tbody>
               </table>
             </div>
+            <Pagination page={page} pageSize={PAGE_SIZE} total={preview.logs.length} onPageChange={setPage} />
           </div>
         </>
       ) : (

@@ -247,7 +247,11 @@ timesheetsRouter.get('/preview', requirePermission('reports.view'), async (c: an
 
   schedules.forEach(s => {
     const dateStr = s.date.toISOString().split('T')[0];
-    const durationMin = parseTimeToMinutes(s.endTime) - parseTimeToMinutes(s.startTime) - s.breakMinutes;
+    // Regular hours = the scheduled shift length. The standard shifts are
+    // 8-hour spans (06:00-14:00, 14:00-22:00, 22:00-06:00); breaks are not
+    // deducted. Overnight shifts (end before start) wrap past midnight.
+    let durationMin = parseTimeToMinutes(s.endTime) - parseTimeToMinutes(s.startTime);
+    if (durationMin < 0) durationMin += 24 * 60;
     const hours = Math.max(0, durationMin / 60);
     
     if (!dailyLogs[dateStr]) dailyLogs[dateStr] = { date: dateStr, regular: 0, overtime: 0, clockIn: null, clockOut: null, notes: s.notes || '' };
