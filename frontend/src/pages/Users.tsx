@@ -200,17 +200,85 @@ export default function Users() {
     });
   }, [users, teamFilter, search]);
 
+  // Clickable-header sorting: null = API order (registered desc).
+  type SortKey =
+    | 'registered'
+    | 'employeeCode'
+    | 'fullName'
+    | 'hireDate'
+    | 'position'
+    | 'team'
+    | 'approver'
+    | 'email'
+    | 'role'
+    | 'slackChannel'
+    | 'slackId'
+    | 'status';
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' } | null>(null);
+
+  const sortValue = (u: UserType, key: SortKey): string | number | null => {
+    switch (key) {
+      case 'registered':
+        return u.createdAt ?? null;
+      case 'employeeCode':
+        return u.employee?.employeeCode ?? null;
+      case 'fullName':
+        return u.fullName;
+      case 'hireDate':
+        return u.employee?.hireDate ?? null;
+      case 'position':
+        return u.employee?.position ?? null;
+      case 'team':
+        return u.employee?.team?.name ?? null;
+      case 'approver':
+        return u.employee?.team?.teamLeader?.user?.fullName ?? null;
+      case 'email':
+        return u.email;
+      case 'role':
+        return u.role;
+      case 'slackChannel':
+        return u.employee?.slackChannel ?? null;
+      case 'slackId':
+        return u.employee?.slackId ?? null;
+      case 'status':
+        return u.isActive === false ? 'Inactive' : 'Active';
+    }
+  };
+
+  const sortedUsers = useMemo(() => {
+    if (!sort) return visibleUsers;
+    const factor = sort.dir === 'asc' ? 1 : -1;
+    return [...visibleUsers].sort((a, b) => {
+      const av = sortValue(a, sort.key);
+      const bv = sortValue(b, sort.key);
+      if (av === null || av === '') return bv === null || bv === '' ? 0 : 1;
+      if (bv === null || bv === '') return -1;
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * factor;
+      const at = Date.parse(String(av));
+      const bt = Date.parse(String(bv));
+      if (!Number.isNaN(at) && !Number.isNaN(bt)) return (at - bt) * factor;
+      return String(av).localeCompare(String(bv), undefined, { sensitivity: 'base' }) * factor;
+    });
+  }, [visibleUsers, sort]);
+
+  const toggleSort = (key: SortKey) => {
+    setSort((prev) =>
+      prev?.key === key ? (prev.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' },
+    );
+  };
+
   const PAGE_SIZE = 10;
-  const pagedUsers = visibleUsers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pagedUsers = sortedUsers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   useEffect(() => {
     setPage(1);
-  }, [teamFilter, search]);
+  }, [teamFilter, search, sort]);
 
   const csvCell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
   const handleExport = () => {
     const header = [
+      'Registered Date',
       'ID No.',
       'Name',
       'Date Hired',
@@ -225,7 +293,8 @@ export default function Users() {
       'Department',
       'Salary',
     ];
-    const rows = visibleUsers.map((u) => [
+    const rows = sortedUsers.map((u) => [
+      u.createdAt ? u.createdAt.slice(0, 10) : '',
       u.employee?.employeeCode ?? '',
       u.fullName,
       u.employee?.hireDate ? u.employee.hireDate.slice(0, 10) : '',
@@ -393,6 +462,25 @@ export default function Users() {
   };
 
   const th = 'px-4 py-2 text-[10px] font-black text-zinc-700 uppercase tracking-[0.15em] whitespace-nowrap';
+  const sortTh = (key: SortKey, label: string, center = false) => (
+    <th className={`${th} ${center ? 'text-center' : ''}`}>
+      <button
+        type="button"
+        onClick={() => toggleSort(key)}
+        title={`Sort by ${label}`}
+        className="inline-flex items-center gap-1 hover:text-primary transition-colors cursor-pointer"
+      >
+        {label}
+        <span
+          className={`material-symbols-outlined text-[13px] leading-none ${
+            sort?.key === key ? 'text-primary' : 'text-zinc-300'
+          }`}
+        >
+          {sort?.key === key ? (sort.dir === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'unfold_more'}
+        </span>
+      </button>
+    </th>
+  );
   const td = 'px-4 py-2 text-xs text-zinc-600 align-middle';
   const toolbarButton =
     'w-36 h-10 rounded-lg inline-flex items-center justify-center gap-2 font-bold text-xs uppercase tracking-wider transition-all active:scale-95';
@@ -488,23 +576,27 @@ export default function Users() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-zinc-50">
-                <th className={th}>ID No.</th>
-                <th className={th}>Name</th>
-                <th className={th}>Date Hired</th>
-                <th className={th}>Job Title</th>
-                <th className={th}>Team</th>
-                <th className={th}>Approver</th>
-                <th className={th}>Email</th>
-                <th className={`${th} text-center`}>Role</th>
-                <th className={th}>Slack Channel</th>
-                <th className={th}>Slack ID</th>
-                <th className={th}>Status</th>
+                {sortTh('registered', 'Registered Date')}
+                {sortTh('employeeCode', 'ID No.')}
+                {sortTh('fullName', 'Name')}
+                {sortTh('hireDate', 'Date Hired')}
+                {sortTh('position', 'Job Title')}
+                {sortTh('team', 'Team')}
+                {sortTh('approver', 'Approver')}
+                {sortTh('email', 'Email')}
+                {sortTh('role', 'Role', true)}
+                {sortTh('slackChannel', 'Slack Channel')}
+                {sortTh('slackId', 'Slack ID')}
+                {sortTh('status', 'Status')}
                 <th className={`${th} text-center`}>Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {pagedUsers.map((user) => (
                 <tr key={user.id} className="hover:bg-zinc-50 transition-colors duration-200 group">
+                  <td className={`${td} whitespace-nowrap`}>
+                    {user.createdAt ? formatDate(user.createdAt) : '—'}
+                  </td>
                   <td className={`${td} font-bold text-primary whitespace-nowrap font-mono`}>
                     {user.employee?.employeeCode || '—'}
                   </td>
@@ -560,9 +652,9 @@ export default function Users() {
                   </td>
                 </tr>
               ))}
-              {visibleUsers.length === 0 && (
+              {sortedUsers.length === 0 && (
                 <tr>
-                  <td colSpan={12} className="px-6 py-12 text-center text-zinc-400 font-medium">
+                  <td colSpan={13} className="px-6 py-12 text-center text-zinc-400 font-medium">
                     No people in this team.
                   </td>
                 </tr>
@@ -570,7 +662,7 @@ export default function Users() {
             </tbody>
           </table>
         </div>
-        <Pagination page={page} pageSize={PAGE_SIZE} total={visibleUsers.length} onPageChange={setPage} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={sortedUsers.length} onPageChange={setPage} />
       </div>
 
       {/* Create / edit modal */}

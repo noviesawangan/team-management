@@ -5,6 +5,7 @@ export interface User {
   role: "ADMIN" | "MANAGER" | "TEAM_LEADER" | "EMPLOYEE";
   isActive?: boolean;
   mustChangePassword?: boolean;
+  createdAt?: string;
   employee?: {
     id: number;
     employeeCode: string;
